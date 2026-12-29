@@ -28,6 +28,7 @@ function createFirestoreDb() {
 export const db = createFirestoreDb();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const OWNER_EMAIL = 'yt.alan@outlook.com';
 

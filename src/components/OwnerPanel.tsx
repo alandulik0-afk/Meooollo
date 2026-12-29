@@ -125,10 +125,46 @@ export function OwnerPanel({ open, onClose, onOpenReceipt }: OwnerPanelProps) {
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
-      const message = error instanceof Error ? error.message : '';
-      if (!message.includes('popup-closed-by-user')) {
-        setAuthError('Inloggningen misslyckades. Kontrollera att popup-fönster tillåts och försök igen.');
+      const firebaseError = error as { code?: string; message?: string };
+      const code = firebaseError?.code || '';
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+      console.error('Firebase Auth error:', code, firebaseError?.message || error);
+
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
       }
+
+      if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          `Domänen "${host}" är inte godkänd för inloggning ännu (${code}). Lägg till "${host}" under Firebase Console → Authentication → Settings → Authorized domains.`,
+        );
+        return;
+      }
+
+      if (code === 'auth/popup-blocked') {
+        setAuthError(
+          `Webbläsaren blockerade popup-fönstret (${code}). Tillåt popup-fönster för den här sidan i adressfältet, eller öppna webbplatsen i en egen flik och försök igen.`,
+        );
+        return;
+      }
+
+      if (code === 'auth/operation-not-allowed') {
+        setAuthError(
+          `Google-inloggning är inte aktiverad i Firebase (${code}). Aktivera Google under Firebase Console → Authentication → Sign-in method.`,
+        );
+        return;
+      }
+
+      if (code === 'auth/network-request-failed') {
+        setAuthError(
+          `Nätverksfel vid inloggning (${code}). Kontrollera internetanslutningen eller om en annonsblockerare hindrar Google-inloggning.`,
+        );
+        return;
+      }
+
+      setAuthError(
+        `Inloggningen misslyckades${code ? ` (${code})` : ''}. Kontrollera att popup-fönster tillåts och försök igen.`,
+      );
     } finally {
       setSigningIn(false);
     }
@@ -236,9 +272,19 @@ export function OwnerPanel({ open, onClose, onOpenReceipt }: OwnerPanelProps) {
                 </p>
               </div>
               {authError && (
-                <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
-                  {authError}
-                </p>
+                <div role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-4 py-3 space-y-2 text-left">
+                  <p>{authError}</p>
+                  {typeof window !== 'undefined' && (
+                    <a
+                      href={window.location.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block text-xs font-medium text-red-900 underline underline-offset-4"
+                    >
+                      Öppna webbplatsen i en egen flik
+                    </a>
+                  )}
+                </div>
               )}
               <button
                 type="button"
