@@ -1,28 +1,39 @@
 import { useState, type FormEvent } from 'react';
 import { Minus, Plus, Mail, ArrowRight } from 'lucide-react';
 import { PRODUCT_VARIANTS, type ProductVariant } from '../data/products';
-import { getVariantById } from '../utils/email';
+import {
+  EMAIL_MAX_LENGTH,
+  EMAIL_MIN_LENGTH,
+  EMAIL_REGEX,
+  getVariantById,
+  NOTE_MAX_LENGTH,
+  QUANTITY_MAX,
+  QUANTITY_MIN,
+  RECIPIENT_NAME_MAX_LENGTH,
+} from '../utils/email';
 
 interface OrderSectionProps {
   selectedVariantId: ProductVariant['id'];
   onVariantChange: (id: ProductVariant['id']) => void;
+  submitting: boolean;
+  submitError: string | null;
   onSubmitOrder: (payload: {
     variantId: ProductVariant['id'];
     quantity: number;
     recipientEmail: string;
     recipientName: string;
     note: string;
-  }) => void;
+  }) => Promise<boolean>;
 }
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function OrderSection({
   selectedVariantId,
   onVariantChange,
+  submitting,
+  submitError,
   onSubmitOrder,
 }: OrderSectionProps) {
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState(QUANTITY_MIN);
   const [recipientEmail, setRecipientEmail] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [note, setNote] = useState('');
@@ -34,17 +45,33 @@ export function OrderSection({
     dateStyle: 'medium',
   }).format(new Date());
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedEmail = recipientEmail.trim();
+    const trimmedName = recipientName.trim();
+    const trimmedNote = note.trim();
 
     if (!trimmedEmail) {
       setError('Ange en e-postadress dit receptet ska adresseras.');
       return;
     }
 
-    if (!EMAIL_PATTERN.test(trimmedEmail)) {
+    if (
+      trimmedEmail.length < EMAIL_MIN_LENGTH ||
+      trimmedEmail.length > EMAIL_MAX_LENGTH ||
+      !EMAIL_REGEX.test(trimmedEmail)
+    ) {
       setError('Kontrollera e-postadressen — den verkar sakna @ eller domän.');
+      return;
+    }
+
+    if (trimmedName.length > RECIPIENT_NAME_MAX_LENGTH) {
+      setError(`Namnet får vara högst ${RECIPIENT_NAME_MAX_LENGTH} tecken.`);
+      return;
+    }
+
+    if (trimmedNote.length > NOTE_MAX_LENGTH) {
+      setError(`Anteckningen får vara högst ${NOTE_MAX_LENGTH} tecken.`);
       return;
     }
 
@@ -54,14 +81,23 @@ export function OrderSection({
     }
 
     setError(null);
-    onSubmitOrder({
+    const ok = await onSubmitOrder({
       variantId: selectedVariantId,
       quantity,
       recipientEmail: trimmedEmail,
-      recipientName: recipientName.trim(),
-      note: note.trim(),
+      recipientName: trimmedName,
+      note: trimmedNote,
     });
+
+    if (ok) {
+      setRecipientEmail('');
+      setRecipientName('');
+      setNote('');
+      setQuantity(QUANTITY_MIN);
+    }
   };
+
+  const visibleError = error || submitError;
 
   return (
     <section id="bestall" className="py-20 md:py-24 border-t border-border-hairline">
@@ -119,6 +155,7 @@ export function OrderSection({
                   name="email"
                   type="email"
                   autoComplete="email"
+                  maxLength={EMAIL_MAX_LENGTH}
                   required
                   value={recipientEmail}
                   onChange={(e) => {
@@ -136,8 +173,8 @@ export function OrderSection({
                   <button
                     type="button"
                     aria-label="Minska antal"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    disabled={quantity <= 1}
+                    onClick={() => setQuantity((q) => Math.max(QUANTITY_MIN, q - 1))}
+                    disabled={quantity <= QUANTITY_MIN}
                     className="w-8 h-8 flex items-center justify-center rounded-md text-ink hover:bg-surface-muted disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <Minus className="w-4 h-4" />
@@ -148,8 +185,8 @@ export function OrderSection({
                   <button
                     type="button"
                     aria-label="Öka antal"
-                    onClick={() => setQuantity((q) => Math.min(10, q + 1))}
-                    disabled={quantity >= 10}
+                    onClick={() => setQuantity((q) => Math.min(QUANTITY_MAX, q + 1))}
+                    disabled={quantity >= QUANTITY_MAX}
                     className="w-8 h-8 flex items-center justify-center rounded-md text-ink hover:bg-surface-muted disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
@@ -167,6 +204,7 @@ export function OrderSection({
                 name="name"
                 type="text"
                 autoComplete="name"
+                maxLength={RECIPIENT_NAME_MAX_LENGTH}
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
                 placeholder="Till exempel Anna Svensson"
@@ -182,6 +220,7 @@ export function OrderSection({
                 id="order-note"
                 name="note"
                 rows={3}
+                maxLength={NOTE_MAX_LENGTH}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Till exempel: För en extra tung måndag på jobbet."
@@ -201,17 +240,17 @@ export function OrderSection({
               />
               <span className="text-xs leading-relaxed text-ink-muted">
                 Jag förstår att Puk Puk Puk är ett helt fiktivt digitalt skämtläkemedel utan
-                medicinsk effekt. Mailet skapas lokalt här på sidan så jag kan läsa, ladda ner
-                (.eml) eller skicka det vidare själv.
+                medicinsk effekt. Beställningen registreras så att ägaren kan se mottagarens
+                e-postadress i ägardelen, och ditt färdiga mail visas direkt här för nedladdning.
               </span>
             </label>
 
-            {error && (
+            {visibleError && (
               <p
                 role="alert"
                 className="text-sm font-medium text-red-800 bg-red-50 border border-red-200 rounded-lg px-4 py-3"
               >
-                {error}
+                {visibleError}
               </p>
             )}
 
@@ -225,9 +264,10 @@ export function OrderSection({
 
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-medium text-white bg-pine hover:bg-pine-hover transition-colors rounded-lg whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+                disabled={submitting}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 text-sm font-medium text-white bg-pine hover:bg-pine-hover disabled:opacity-60 transition-colors rounded-lg whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
               >
-                <span>Skapa &amp; hämta mail</span>
+                <span>{submitting ? 'Skickar beställning…' : 'Skapa & hämta mail'}</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>

@@ -6,14 +6,19 @@ import { OrderSection } from './components/OrderSection';
 import { LeafletSection } from './components/LeafletSection';
 import { EmailReceiptModal } from './components/EmailReceiptModal';
 import { OrdersDrawer } from './components/OrdersDrawer';
+import { OwnerPanel } from './components/OwnerPanel';
 import { HERO_IMAGE, PRODUCT_VARIANTS, type ProductVariant } from './data/products';
 import { generateOrderId, loadOrders, saveOrders, type PukOrder } from './utils/email';
+import { createOrderInFirestore } from './utils/ordersFirestore';
 
 export default function App() {
   const [selectedVariantId, setSelectedVariantId] = useState<ProductVariant['id']>('original');
   const [orders, setOrders] = useState<PukOrder[]>([]);
   const [activeOrder, setActiveOrder] = useState<PukOrder | null>(null);
   const [ordersDrawerOpen, setOrdersDrawerOpen] = useState(false);
+  const [ownerPanelOpen, setOwnerPanelOpen] = useState(false);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [heroImageFailed, setHeroImageFailed] = useState(false);
 
   useEffect(() => {
@@ -32,26 +37,41 @@ export default function App() {
     scrollToOrder();
   };
 
-  const handleSubmitOrder = (payload: {
+  const handleSubmitOrder = async (payload: {
     variantId: ProductVariant['id'];
     quantity: number;
     recipientEmail: string;
     recipientName: string;
     note: string;
-  }) => {
+  }): Promise<boolean> => {
     const newOrder: PukOrder = {
       id: generateOrderId(),
       createdAt: new Date().toISOString(),
+      price: 0,
+      status: 'skickad',
       ...payload,
     };
 
-    const nextOrders = [newOrder, ...orders];
-    setOrders(nextOrders);
-    saveOrders(nextOrders);
-    setActiveOrder(newOrder);
+    setSubmittingOrder(true);
+    setSubmitError(null);
+    try {
+      await createOrderInFirestore(newOrder);
+      const nextOrders = [newOrder, ...orders];
+      setOrders(nextOrders);
+      saveOrders(nextOrders);
+      setActiveOrder(newOrder);
+      return true;
+    } catch {
+      setSubmitError(
+        'Kunde inte spara beställningen i databasen just nu. Kontrollera uppgifterna och försök igen.',
+      );
+      return false;
+    } finally {
+      setSubmittingOrder(false);
+    }
   };
 
-  const handleDeleteOrder = (orderId: string) => {
+  const handleDeleteLocalOrder = (orderId: string) => {
     const nextOrders = orders.filter((item) => item.id !== orderId);
     setOrders(nextOrders);
     saveOrders(nextOrders);
@@ -65,6 +85,7 @@ export default function App() {
       <Header
         orderCount={orders.length}
         onOpenOrders={() => setOrdersDrawerOpen(true)}
+        onOpenOwner={() => setOwnerPanelOpen(true)}
         onNavigateOrder={scrollToOrder}
       />
 
@@ -172,6 +193,8 @@ export default function App() {
         <OrderSection
           selectedVariantId={selectedVariantId}
           onVariantChange={setSelectedVariantId}
+          submitting={submittingOrder}
+          submitError={submitError}
           onSubmitOrder={handleSubmitOrder}
         />
 
@@ -205,6 +228,13 @@ export default function App() {
             >
               Mina mail ({orders.length})
             </button>
+            <button
+              type="button"
+              onClick={() => setOwnerPanelOpen(true)}
+              className="hover:text-ink transition-colors whitespace-nowrap cursor-pointer"
+            >
+              Ägarandel
+            </button>
           </div>
         </div>
       </footer>
@@ -222,8 +252,17 @@ export default function App() {
           setOrdersDrawerOpen(false);
           setActiveOrder(order);
         }}
-        onDeleteOrder={handleDeleteOrder}
+        onDeleteOrder={handleDeleteLocalOrder}
         onStartOrder={scrollToOrder}
+      />
+
+      <OwnerPanel
+        open={ownerPanelOpen}
+        onClose={() => setOwnerPanelOpen(false)}
+        onOpenReceipt={(order) => {
+          setOwnerPanelOpen(false);
+          setActiveOrder(order);
+        }}
       />
     </div>
   );

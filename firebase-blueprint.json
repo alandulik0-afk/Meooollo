@@ -1,0 +1,109 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Order",
+      "description": "A free digital Puk Puk Puk order submitted by a visitor and readable only by the verified owner.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique order identifier matching the document ID."
+        },
+        "variantId": {
+          "type": "string",
+          "enum": ["original", "extra", "natt"],
+          "description": "Selected Puk Puk Puk variant."
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Number of digital doses ordered (1 to 10)."
+        },
+        "recipientEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Recipient email address (PII, readable only by the owner)."
+        },
+        "recipientName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Optional name displayed on the digital prescription."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional reason or personal greeting."
+        },
+        "price": {
+          "type": "integer",
+          "enum": [0],
+          "description": "Always 0 SEK."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["skickad", "sedd"],
+          "description": "Owner review state for the order."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was created."
+        }
+      },
+      "required": [
+        "id",
+        "variantId",
+        "quantity",
+        "recipientEmail",
+        "recipientName",
+        "note",
+        "price",
+        "status",
+        "createdAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized owner/admin record granting read access to orders.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Verified email address of the admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders containing recipient email addresses. Public create with strict schema validation; owner-only read, list, update, and delete."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Registry of authorized admin UIDs managed exclusively by verified owners/admins."
+    }
+  }
+}

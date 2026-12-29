@@ -1,0 +1,147 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOrderId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 160
+        && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isBootstrappedOwner() {
+      return isEmailVerified() && request.auth.token.email.lower() == 'yt.alan@outlook.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner()
+        || (isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'id',
+          'variantId',
+          'quantity',
+          'recipientEmail',
+          'recipientName',
+          'note',
+          'price',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'variantId',
+          'quantity',
+          'recipientEmail',
+          'recipientName',
+          'note',
+          'price',
+          'status',
+          'createdAt'
+        ])
+        && isValidOrderId(data.id)
+        && data.variantId is string
+        && data.variantId in ['original', 'extra', 'natt']
+        && data.quantity is int
+        && data.quantity >= 1
+        && data.quantity <= 10
+        && isValidEmail(data.recipientEmail)
+        && data.recipientName is string
+        && data.recipientName.size() <= 100
+        && data.note is string
+        && data.note.size() <= 500
+        && data.price is int
+        && data.price == 0
+        && data.status is string
+        && data.status in ['skickad', 'sedd']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && data.createdAt is timestamp;
+    }
+
+    // Orders: anyone can submit a valid free order; only the verified owner/admin can view, update status, or delete PII
+    match /orders/{orderId} {
+      allow get: if isValidOrderId(orderId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidOrderId(orderId)
+        && isValidOrder(incoming())
+        && incoming().id == orderId
+        && incoming().status == 'skickad'
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidOrderId(orderId)
+        && isValidOrder(incoming())
+        && isAdmin()
+        && incoming().id == existing().id
+        && incoming().variantId == existing().variantId
+        && incoming().quantity == existing().quantity
+        && incoming().recipientEmail == existing().recipientEmail
+        && incoming().recipientName == existing().recipientName
+        && incoming().note == existing().note
+        && incoming().price == existing().price
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isValidOrderId(orderId) && isAdmin();
+    }
+
+    // Admin registry: strictly owner/admin managed
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isValidAdminUser(incoming())
+        && isAdmin()
+        && incoming().uid == userId
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidAdminUser(incoming())
+        && isAdmin()
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email']);
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+  }
+}

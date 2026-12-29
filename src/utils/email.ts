@@ -1,5 +1,18 @@
 import { PRODUCT_VARIANTS, type ProductVariant } from '../data/products';
 
+export const ORDER_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
+export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const ORDER_ID_MIN_LENGTH = 4;
+export const ORDER_ID_MAX_LENGTH = 64;
+export const EMAIL_MIN_LENGTH = 5;
+export const EMAIL_MAX_LENGTH = 160;
+export const RECIPIENT_NAME_MAX_LENGTH = 100;
+export const NOTE_MAX_LENGTH = 500;
+export const QUANTITY_MIN = 1;
+export const QUANTITY_MAX = 10;
+
+export type OrderStatus = 'skickad' | 'sedd';
+
 export interface PukOrder {
   id: string;
   createdAt: string;
@@ -8,6 +21,8 @@ export interface PukOrder {
   recipientEmail: string;
   recipientName: string;
   note: string;
+  price?: number;
+  status?: OrderStatus;
 }
 
 const STORAGE_KEY = 'puk_puk_puk_orders_v1';
@@ -18,14 +33,28 @@ export function getVariantById(id: ProductVariant['id']): ProductVariant {
 
 export function generateOrderId(): string {
   const year = new Date().getFullYear();
-  const suffix = Math.floor(1000 + Math.random() * 9000);
+  const suffix = Math.floor(100000 + Math.random() * 900000);
   return `PUK-${year}-${suffix}`;
 }
 
 export function formatSwedishDate(iso: string): string {
   const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return 'Okänt datum';
+  }
   return new Intl.DateTimeFormat('sv-SE', {
     dateStyle: 'long',
+    timeStyle: 'short',
+  }).format(date);
+}
+
+export function formatCompactSwedishDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '—';
+  }
+  return new Intl.DateTimeFormat('sv-SE', {
+    dateStyle: 'short',
     timeStyle: 'short',
   }).format(date);
 }
@@ -114,7 +143,10 @@ export function buildMailtoHref(order: PukOrder): string {
 export function buildEmlContent(order: PukOrder): string {
   const subject = buildEmailSubject(order);
   const body = buildPlainTextEmail(order).replace(/\n/g, '\r\n');
-  const rfcDate = new Date(order.createdAt).toUTCString();
+  const parsedDate = new Date(order.createdAt);
+  const rfcDate = Number.isNaN(parsedDate.getTime())
+    ? new Date().toUTCString()
+    : parsedDate.toUTCString();
   const safeName = order.recipientName.trim().replace(/[\r\n"]/g, '');
   const toHeader = safeName
     ? `=?UTF-8?B?${utf8ToBase64(safeName)}?= <${order.recipientEmail}>`
@@ -153,6 +185,51 @@ export function downloadEmlFile(order: PukOrder): void {
   const link = document.createElement('a');
   link.href = url;
   link.download = `${order.id}.eml`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function escapeCsvCell(value: string | number): string {
+  const text = String(value);
+  const neutralized = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
+export function downloadOrdersCsv(orders: PukOrder[]): void {
+  const header = [
+    'Ordernummer',
+    'Datum',
+    'Mottagarens e-post',
+    'Namn',
+    'Variant',
+    'Antal',
+    'Status',
+    'Anteckning',
+  ];
+  const rows = orders.map((order) => {
+    const variant = getVariantById(order.variantId);
+    return [
+      order.id,
+      formatCompactSwedishDate(order.createdAt),
+      order.recipientEmail,
+      order.recipientName || '',
+      variant.name,
+      order.quantity,
+      order.status === 'sedd' ? 'Sedd' : 'Ny',
+      order.note || '',
+    ]
+      .map(escapeCsvCell)
+      .join(';');
+  });
+
+  const csvContent = `\uFEFF${header.map(escapeCsvCell).join(';')}\r\n${rows.join('\r\n')}`;
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'puk-puk-puk-bestallningar.csv';
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

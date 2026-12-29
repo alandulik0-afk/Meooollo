@@ -4,10 +4,16 @@ import { Menu, X } from 'lucide-react';
 interface HeaderProps {
   orderCount: number;
   onOpenOrders: () => void;
+  onOpenOwner: () => void;
   onNavigateOrder: () => void;
 }
 
-export function Header({ orderCount, onOpenOrders, onNavigateOrder }: HeaderProps) {
+export function Header({
+  orderCount,
+  onOpenOrders,
+  onOpenOwner,
+  onNavigateOrder,
+}: HeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleMobileNav = (targetId: string) => {
@@ -41,18 +47,19 @@ export function Header({ orderCount, onOpenOrders, onNavigateOrder }: HeaderProp
           >
             Beställ
           </a>
-          <a
-            href="#bipacksedel"
-            className="hover:text-ink transition-colors whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-ink"
-          >
-            Bipacksedel
-          </a>
           <button
             type="button"
             onClick={onOpenOrders}
             className="hover:text-ink transition-colors whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-ink cursor-pointer tabular-nums"
           >
             {orderCount > 0 ? `Mina mail (${orderCount})` : 'Mina mail'}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenOwner}
+            className="hover:text-ink transition-colors whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-ink cursor-pointer"
+          >
+            Ägarandel
           </button>
         </nav>
 
@@ -95,13 +102,6 @@ export function Header({ orderCount, onOpenOrders, onNavigateOrder }: HeaderProp
           </button>
           <button
             type="button"
-            onClick={() => handleMobileNav('bipacksedel')}
-            className="w-full text-left py-2.5 text-base font-medium text-ink hover:text-pine cursor-pointer"
-          >
-            Bipacksedel
-          </button>
-          <button
-            type="button"
             onClick={() => {
               setMobileMenuOpen(false);
               onOpenOrders();
@@ -109,6 +109,16 @@ export function Header({ orderCount, onOpenOrders, onNavigateOrder }: HeaderProp
             className="w-full text-left py-2.5 text-base font-medium text-ink hover:text-pine cursor-pointer tabular-nums"
           >
             {orderCount > 0 ? `Mina mail (${orderCount})` : 'Mina mail'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              onOpenOwner();
+            }}
+            className="w-full text-left py-2.5 text-base font-medium text-ink hover:text-pine cursor-pointer"
+          >
+            Ägarandel
           </button>
           <div className="pt-3">
             <button
